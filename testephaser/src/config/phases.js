@@ -17,6 +17,10 @@
 // `music`: id da música da fase (arquivo src/audio/songs/<id>.json, feito
 // no editor de música). Sem o arquivo, a fase fica sem música.
 //
+// `look`: filtro de cor da fase (ver PHASE_LOOKS na PlayScene). `headPower:
+// true` libera o poder de tirar a cabeça da menina (botão, tecla e dica). Sem
+// ele, a fase não tem nada disso: só a fase que ensina a cabeça liga.
+//
 // `symbols`: o código de desenhos impresso num canto da página (ver
 // symbols.js). É a entrada de quem não consegue usar a câmera. Mesma regra do
 // `code`: não mude depois que o livro for impresso. Gere as imagens para o
@@ -24,7 +28,17 @@
 
 export const PHASES = [
   { number: 1, title: 'Fase 1', level: 'fase1', music: 'fase1', code: 'MORTOVIVO-FASE1-R7K2', symbols: ['sol', 'coracao', 'folha'] },
-  { number: 2, title: 'Fase 2', level: 'fase2', music: 'fase2', code: 'MORTOVIVO-FASE2-M4X9', symbols: ['lua', 'estrela', 'gota'] },
+  {
+    number: 2,
+    title: 'Fase 2',
+    level: 'fase2',
+    music: 'fase2',
+    code: 'MORTOVIVO-FASE2-M4X9',
+    symbols: ['lua', 'estrela', 'gota'],
+    // provisório até a arte da fase: cenário da fase 1 com filtro nas cores
+    // da menina (azul-acinzentado, um toque de lilás) e vinheta
+    look: 'menina',
+  },
   { number: 3, title: 'Fase 3', level: 'fase3', music: 'fase3', code: 'MORTOVIVO-FASE3-T8B5', symbols: ['casa', 'flor', 'sol'] },
   { number: 4, title: 'Fase 4', level: 'fase4', music: 'fase4', code: 'MORTOVIVO-FASE4-Q3W6', symbols: ['coracao', 'lua', 'casa'] },
   // Fase 5: o editor de fases (uso no computador; só no modo jogo)

@@ -1393,13 +1393,21 @@ export default class LevelEditorScene extends Phaser.Scene {
     playSfx(this, 'place');
   }
 
-  addEntity({ type, col, row, channel }) {
+  addEntity({ type, col, row, channel, hint }) {
     const view = createEntityPreview(this, type, channel ?? null, TILE_SIZE)
       .setPosition(col * TILE_SIZE + TILE_SIZE / 2, row * TILE_SIZE + TILE_SIZE / 2)
       // camadas de baixo (água, ponte) desenhadas por baixo das de cima
       .setDepth(ENTITY_DEPTH - ENTITY_LAYERS.indexOf(entityLayer(type)));
     if (this.layer !== 'main') view.setAlpha(DIMMED_ALPHA);
-    this.entities.set(entityKey(col, row, type), { type, col, row, channel: channel ?? null, view });
+    this.entities.set(entityKey(col, row, type), {
+      type,
+      col,
+      row,
+      channel: channel ?? null,
+      // placa: qual dica mostra (nova placa começa em "andar")
+      ...(type === 'sign' ? { hint: hint ?? 'move' } : {}),
+      view,
+    });
   }
 
   removeEntity(cellKey) {

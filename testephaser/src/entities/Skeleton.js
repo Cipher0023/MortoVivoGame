@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import Character from './Character.js';
-import { COLORS, PHYSICS, SKELETON } from '../config/constants.js';
+import { COLORS, PHYSICS, SKELETON, WATER } from '../config/constants.js';
 import { SKELETON_WALK_FRAME_COUNT } from '../config/assetManifest.js';
 import { playSfx } from '../audio/sfx.js';
 
@@ -60,6 +60,17 @@ export default class Skeleton extends Character {
     });
   }
 
+  // tint vai na arte (o corpo é um retângulo invisível): pisca azul na água
+  setTint(color) {
+    this.sprite.setTint(color);
+    return this;
+  }
+
+  clearTint() {
+    this.sprite.clearTint();
+    return this;
+  }
+
   get hasHead() {
     return !this.isThin;
   }
@@ -69,6 +80,8 @@ export default class Skeleton extends Character {
       this.body.setVelocityX(0);
       return;
     }
+    // na água: lenta e sem pulo, como o Vivo
+    if (this.inWater) input = { ...input, x: input.x * WATER.MOVE_FACTOR, jump: false };
     super.handleMovement(input);
   }
 

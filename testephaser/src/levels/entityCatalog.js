@@ -39,6 +39,8 @@ export const ENTITY_TYPES = {
   grate: { label: 'Grade', paint: true, channel: 'optional' },
   bridge: { label: 'Ponte', paint: true, channel: 'optional' },
   ladder: { label: 'Escada', paint: true, channel: 'optional' },
+  // placa de tutorial: texto escolhido pelo `hint` (ver interactables/Sign.js)
+  sign: { label: 'Placa (dica)' },
 };
 
 // Inimigos têm um grupo próprio na paleta do editor (ver LevelEditorScene).
@@ -80,6 +82,7 @@ export const ENTITY_SHAPES = {
   grate: { w: 20, h: 64, align: 'fill', color: COLORS.GRATE },
   bridge: { w: 64, h: 16, align: 'top', color: COLORS.PLATFORM },
   ladder: { w: 24, h: 64, align: 'fill', color: COLORS.LADDER },
+  sign: { w: 48, h: 40, align: 'bottom', color: 0xd9a55b },
 };
 
 // Centro da peça (x, y) dentro da célula (col, row).

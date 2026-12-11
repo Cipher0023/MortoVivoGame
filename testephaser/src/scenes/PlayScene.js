@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, SLOPE, BALL } from '../config/constants.js';
+import { BACKGROUND_LAYERS, COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, SLOPE, BALL } from '../config/constants.js';
 import Living from '../entities/Living.js';
 import Skeleton from '../entities/Skeleton.js';
 import { createEnemy, isEnemyType } from '../entities/enemyTypes.js';
@@ -17,6 +17,7 @@ import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
 import Ladder from '../interactables/Ladder.js';
+import Sign from '../interactables/Sign.js';
 import CharacterManager from '../systems/CharacterManager.js';
 import FollowSystem from '../systems/FollowSystem.js';
 import { buildLevelFromData, disableInternalFaces } from '../levels/LevelLoader.js';
@@ -40,6 +41,29 @@ const NO_TOUCH = { x: 0, y: 0, jump: false, action: false, drag: null };
 // (px de arrasto por grau) e, para os lados, vira o personagem.
 const TOUCH_AIM = { START_DEG: 45, PX_PER_DEG: 4, TURN_PX: 40 };
 // Rosto que aparece no botão TROCAR (o do parceiro, para quem vai trocar).
+// cores do rio: superfície e fundo (ver case 'water')
+const WATER_TOP_COLOR = 0x3f8fd6;
+const WATER_DEEP_COLOR = 0x0d2b57;
+const WATER_TOP_ALPHA = 0.55; // transparência da água na superfície
+const RIVER_FAR_COLOR = 0x9fd0ee; // o rio lá longe, clareando
+const RIVER_BACK_HEIGHT = 10; // px do rio visível indo pro fundo
+const RIVER_FAR_WIDTH = 0.6; // largura lá longe (fração da largura do rio)
+
+// Filtros de cor provisórios por fase (phases.js `look`), enquanto a arte
+// própria da fase não chega: matriz de cor 5x4 do Phaser + vinheta.
+const PHASE_LOOKS = {
+  // nas cores da menina: azul-acinzentado, puxando pro lilás nas sombras
+  menina: {
+    matrix: [
+      0.5, 0.22, 0.12, 0, 0.02,
+      0.12, 0.55, 0.2, 0, 0.03,
+      0.14, 0.24, 0.72, 0, 0.09,
+      0, 0, 0, 1, 0,
+    ],
+    vignette: { radius: 0.72, strength: 0.4 },
+  },
+};
+
 const PORTRAIT = { living: 'boy-walk-01', skeleton: 'skeleton-walk-1' };
 // mundo nunca mais estreito que a visão da câmera com zoom (960px)
 const MIN_WORLD_COLS = 16;
@@ -73,6 +97,9 @@ export default class PlayScene extends Phaser.Scene {
   init(data) {
     this.levelData = data.levelData;
     this.phase = data.phase ?? null;
+    // tirar a cabeça só existe na fase que ensina (phases.js headPower:
+    // true); no teste do editor (sem fase) fica liberado
+    this.headPower = this.phase ? this.phase.headPower === true : true;
     this.returnTo = data.returnTo ?? null;
   }
 
@@ -94,7 +121,13 @@ export default class PlayScene extends Phaser.Scene {
     this.tileGroup = level.tileGroup;
     this.slopes = level.slopes;
     this.rampBlockers = level.rampBlockers;
+    this.applyPhaseLook();
     this.createEntities();
+    this.drawWater();
+    this.createBackgroundRivers();
+    // redesenha depois da câmera andar (senão o fundo fica um quadro atrasado)
+    this.events.on('prerender', () => this.updateBackgroundRivers());
+    this.watchSignDevice();
     this.createCharacters();
     this.createInput();
     this.createColliders();
@@ -138,6 +171,7 @@ export default class PlayScene extends Phaser.Scene {
     this.enemies = [];
     this.waters = [];
     this.exits = [];
+    this.signs = [];
     this.spawns = {};
     // cor de conexão -> alvos daquela cor: [{ on, off }] (ver triggerChannel)
     this.channelTargets = new Map();
@@ -166,11 +200,17 @@ export default class PlayScene extends Phaser.Scene {
         case 'exit':
           this.exits.push(new ExitButton(this, x, y));
           break;
+        case 'sign':
+          this.signs.push(new Sign(this, x, (e.row + 1) * S, e.hint, this.signDevice()).setDepth(-0.5));
+          break;
 
         case 'water': {
           const inset = waterCells.has(`${e.col},${e.row - 1}`) ? 0 : WATER_SURFACE_INSET;
           const height = S - inset;
-          const water = new Hazard(this, x, e.row * S + inset + height / 2, S, height, COLORS.WATER, ['living']);
+          // a física é a célula; o desenho é um gradiente contínuo, feito
+          // de uma vez pra todo o rio (ver drawWater)
+          const water = new Hazard(this, x, e.row * S + inset + height / 2, S, height, COLORS.WATER, ['living', 'skeleton']);
+          water.setVisible(false);
           water.row = e.row; // pra achar a superfície (ver surfaceRow)
           water.setDepth(WATER_DEPTH);
           this.waters.push(water);
@@ -358,6 +398,173 @@ export default class PlayScene extends Phaser.Scene {
   // ---------------------------------------------------------------------
   // Fase pode ter só um dos dois: o outro existe (o código conta com os
   // dois), mas fica fora do jogo — ver removeFromLevel.
+  // Rio desenhado como uma peça só: em cada coluna, da superfície ao fundo,
+  // um gradiente claro -> escuro e cada vez mais opaco. Dá a impressão de
+  // profundidade e não deixa frestas nem "quebra" entre as células.
+  drawWater() {
+    if (this.waters.length === 0) return;
+    const S = this.cellSize;
+    const g = this.add.graphics().setDepth(WATER_DEPTH);
+    const columns = new Map();
+    for (const water of this.waters) {
+      const col = Math.floor(water.x / S);
+      const list = columns.get(col) ?? [];
+      list.push(water);
+      columns.set(col, list);
+    }
+    const shade = (t) => {
+      const c = Phaser.Display.Color.Interpolate.ColorWithColor(
+        Phaser.Display.Color.ValueToColor(WATER_TOP_COLOR),
+        Phaser.Display.Color.ValueToColor(WATER_DEEP_COLOR),
+        1,
+        Math.min(t, 1)
+      );
+      return Phaser.Display.Color.GetColor(c.r, c.g, c.b);
+    };
+    for (const [col, list] of columns) {
+      list.sort((a, b) => a.body.top - b.body.top);
+      // trechos contínuos da coluna (uma pedra no meio separa)
+      let runTop = null;
+      let runBottom = null;
+      const flush = () => {
+        if (runTop === null) return;
+        const deep = this.worldHeight - runTop;
+        const x = col * S;
+        // um retângulo por coluna, sem sobreposição (sobrepor com
+        // transparência marcaria linhas): translúcida na superfície — dá
+        // pra ver o Vivo afundando — e escura e opaca no fundo
+        const bottomT = Math.min(((runBottom - runTop) / deep) * 1.6, 1);
+        g.fillGradientStyle(shade(0), shade(0), shade(bottomT), shade(bottomT), WATER_TOP_ALPHA, WATER_TOP_ALPHA, 1, 1);
+        g.fillRect(x, runTop, S, runBottom - runTop);
+        // brilho na superfície
+        g.fillStyle(0xbfe3ff, 0.8).fillRect(x, runTop, S, 4);
+        runTop = null;
+      };
+      for (const w of list) {
+        if (runTop !== null && Math.abs(w.body.top - runBottom) > 1) flush();
+        // desenho começa no topo da célula (a física tem uma folga embaixo
+        // da borda): sem vão entre a grama das margens e a água
+        if (runTop === null) runTop = w.row * S;
+        runBottom = w.body.bottom;
+      }
+      flush();
+    }
+  }
+
+  // O rio continuando pro fundo da imagem: uma faixa em perspectiva acima
+  // de cada rio, atrás do chão da fase. A borda de baixo é a superfície do
+  // rio (anda com a fase); a de cima anda na velocidade da camada de fundo
+  // "perto" — então a água fica sempre ligada ao rio e se inclina conforme a
+  // câmera anda, como um rio que segue pra longe. Redesenhada todo quadro.
+  createBackgroundRivers() {
+    this.backRivers = [];
+    if (this.waters.length === 0) return;
+    const S = this.cellSize;
+    const tops = new Map(); // coluna -> topo da água na superfície
+    for (const w of this.waters) {
+      const col = Math.floor(w.x / S);
+      tops.set(col, Math.min(tops.get(col) ?? Infinity, w.row * S));
+    }
+    const cols = [...tops.keys()].sort((a, b) => a - b);
+    for (const col of cols) {
+      const last = this.backRivers[this.backRivers.length - 1];
+      if (last && col === last.b + 1 && tops.get(col) === last.y) last.b = col;
+      else this.backRivers.push({ a: col, b: col, y: tops.get(col) });
+    }
+    for (const r of this.backRivers) {
+      r.x0 = r.a * S;
+      r.x1 = (r.b + 1) * S;
+    }
+    // atrás do chão da fase (TERRAIN_DEPTH = -1), na frente dos fundos
+    this.backRiverGfx = this.add.graphics().setDepth(-5);
+  }
+
+  updateBackgroundRivers() {
+    const g = this.backRiverGfx;
+    if (!g) return;
+    g.clear();
+    const cam = this.cameras.main;
+    const factor = BACKGROUND_LAYERS.near?.factor ?? 0.45;
+    const viewW = cam.width / cam.zoom;
+    const viewX = cam.scrollX + cam.width / 2 - viewW / 2;
+    for (const r of this.backRivers) {
+      if (r.x1 < viewX - 200 || r.x0 > viewX + viewW + 200) continue;
+      const center = (r.x0 + r.x1) / 2;
+      // quanto o fundo "atrasa" em relação à fase, comparado com a câmera
+      // centrada no rio: a borda de cima desliza esse tanto
+      const shift = (1 - factor) * (cam.scrollX + cam.width / 2 - center);
+      const width = r.x1 - r.x0;
+      const farW = width * RIVER_FAR_WIDTH;
+      const fx0 = center - farW / 2 + shift;
+      const fx1 = center + farW / 2 + shift;
+      const y = r.y;
+      const top = y - RIVER_BACK_HEIGHT;
+      // faixas horizontais de baixo pra cima, clareando com a distância
+      const steps = 10;
+      for (let i = 0; i < steps; i += 1) {
+        const t0 = i / steps;
+        const t1 = (i + 1) / steps;
+        const lx0 = Phaser.Math.Linear(r.x0, fx0, t0);
+        const rx0 = Phaser.Math.Linear(r.x1, fx1, t0);
+        const lx1 = Phaser.Math.Linear(r.x0, fx0, t1);
+        const rx1 = Phaser.Math.Linear(r.x1, fx1, t1);
+        const color = Phaser.Display.Color.Interpolate.ColorWithColor(
+          Phaser.Display.Color.ValueToColor(WATER_TOP_COLOR),
+          Phaser.Display.Color.ValueToColor(RIVER_FAR_COLOR),
+          1,
+          t1
+        );
+        g.fillStyle(Phaser.Display.Color.GetColor(color.r, color.g, color.b), 1);
+        g.beginPath();
+        g.moveTo(lx0, y - t0 * RIVER_BACK_HEIGHT + 0.5);
+        g.lineTo(rx0, y - t0 * RIVER_BACK_HEIGHT + 0.5);
+        g.lineTo(rx1, y - t1 * RIVER_BACK_HEIGHT);
+        g.lineTo(lx1, y - t1 * RIVER_BACK_HEIGHT);
+        g.closePath();
+        g.fillPath();
+      }
+      // marolas, menores lá longe
+      g.lineStyle(2, 0xe6f4ff, 0.6);
+      for (const [t, k] of [[0.25, 0.3], [0.55, 0.22], [0.8, 0.14]]) {
+        const lx = Phaser.Math.Linear(r.x0, fx0, t);
+        const rx = Phaser.Math.Linear(r.x1, fx1, t);
+        const wy = y - t * RIVER_BACK_HEIGHT;
+        const len = (rx - lx) * k;
+        g.lineBetween(lx + (rx - lx) * 0.2, wy, lx + (rx - lx) * 0.2 + len, wy);
+        g.lineBetween(lx + (rx - lx) * 0.6, wy - 4, lx + (rx - lx) * 0.6 + len * 0.7, wy - 4);
+      }
+      // margem lá do fundo
+      g.lineStyle(3, 0x5c2a1e, 0.35).lineBetween(fx0, top, fx1, top);
+    }
+  }
+
+  // Filtro de cor + vinheta da fase (só com WebGL; no canvas fica sem).
+  applyPhaseLook() {
+    const look = PHASE_LOOKS[this.phase?.look];
+    const fx = this.cameras.main.postFX;
+    if (!look || !fx) return;
+    if (look.matrix) fx.addColorMatrix().set(look.matrix);
+    if (look.vignette) fx.addVignette(0.5, 0.5, look.vignette.radius, look.vignette.strength);
+  }
+
+  // Jeito de jogar, pras placas mostrarem o botão certo.
+  signDevice() {
+    if (isTouchEnabled(this.game)) return 'touch';
+    return this.input.gamepad?.total > 0 ? 'gamepad' : 'keyboard';
+  }
+
+  watchSignDevice() {
+    const gamepad = this.input.gamepad;
+    if (!gamepad || this.signs.length === 0) return;
+    const refresh = () => this.signs.forEach((sign) => sign.setDevice(this.signDevice()));
+    gamepad.on('connected', refresh);
+    gamepad.on('disconnected', refresh);
+    this.events.once('shutdown', () => {
+      gamepad.off('connected', refresh);
+      gamepad.off('disconnected', refresh);
+    });
+  }
+
   createCharacters() {
     const fallback = { x: this.cellSize * 1.5, bottom: this.cellSize * 2 };
     const livingSpawn = this.spawns.living ?? fallback;
@@ -567,8 +774,7 @@ export default class PlayScene extends Phaser.Scene {
     // inimigos e caixas não sobem rampa: pra eles, a rampa é um bloco
     this.physics.add.collider(this.enemies, [...solids, ...this.grates, ...this.boxes, this.rampBlockers]);
 
-    // água funda: o Vivo se afoga com o tempo (ver updateWater); o Esqueleto
-    // afunda sem dano
+    // água funda: os dois se afogam com o tempo (ver updateWater)
     // inimigos: só detectam o Vivo — que os derrota caindo em cima
     this.physics.add.overlap(this.living, this.enemies, (living, enemy) => this.onLivingTouchesEnemy(enemy));
     // Vivo caindo em cima da Esqueleto: ela desmonta
@@ -693,7 +899,9 @@ export default class PlayScene extends Phaser.Scene {
 
     // cabeça da Esqueleto: botão próprio (C / RB / CABEÇA), fora da ação
     const headKeyPressed = Phaser.Input.Keyboard.JustDown(k.head);
-    if (this.consumeTouchPress('head') || headKeyPressed || pad.pressed(PAD.RB)) {
+    const headPressed = this.consumeTouchPress('head') || headKeyPressed || pad.pressed(PAD.RB);
+    // fase em que a menina ainda não tira a cabeça: o botão nem existe
+    if (headPressed && this.headPower) {
       if (!(active === this.skeleton && this.skeletonHandlesHead())) playSfx(this, 'nope');
     }
 
@@ -1269,31 +1477,34 @@ export default class PlayScene extends Phaser.Scene {
       character.wasInWater = inWater;
     }
 
-    const living = this.living;
-    living.inWater = Boolean(living.wasInWater) && !living.beingPulled;
-    // mergulha até meio bloco e depois afunda devagar: o limite vale em cada
-    // passo da física (que pode rodar mais de um passo por quadro)
-    living.body.maxVelocity.y = living.inWater ? this.sinkSpeed(living) : NORMAL_MAX_VELOCITY;
-    if (!living.inWater) {
-      this.drownElapsed = 0;
-      this.bubbleTimer = 0;
-      living.clearTint();
-      return false;
-    }
+    // os dois afundam igual (a menina também se afoga): cada um com o seu
+    // tempo debaixo d'água
+    for (const character of [this.living, this.skeleton]) {
+      character.inWater = Boolean(character.wasInWater) && !character.beingPulled;
+      // mergulha até meio bloco e depois afunda devagar: o limite vale em
+      // cada passo da física (que pode rodar mais de um passo por quadro)
+      character.body.maxVelocity.y = character.inWater ? this.sinkSpeed(character) : NORMAL_MAX_VELOCITY;
+      if (!character.inWater) {
+        character.drownElapsed = 0;
+        character.bubbleTimer = 0;
+        character.clearTint();
+        continue;
+      }
 
-    this.drownElapsed += delta;
-    this.bubbleTimer -= delta;
-    if (this.bubbleTimer <= 0) {
-      playSfx(this, 'bubbles');
-      this.bubbleTimer = WATER.BUBBLE_INTERVAL_MS;
-    }
-    // pisca azul enquanto se afoga
-    if (Math.floor(this.drownElapsed / 250) % 2) living.setTint(0x6699ff);
-    else living.clearTint();
+      character.drownElapsed = (character.drownElapsed ?? 0) + delta;
+      character.bubbleTimer = (character.bubbleTimer ?? 0) - delta;
+      if (character.bubbleTimer <= 0) {
+        playSfx(this, 'bubbles');
+        character.bubbleTimer = WATER.BUBBLE_INTERVAL_MS;
+      }
+      // pisca azul enquanto se afoga
+      if (Math.floor(character.drownElapsed / 250) % 2) character.setTint(0x6699ff);
+      else character.clearTint();
 
-    if (this.drownElapsed >= WATER.DROWN_MS || living.body.bottom > this.drownDepth(living)) {
-      this.triggerDeath('water');
-      return true;
+      if (character.drownElapsed >= WATER.DROWN_MS || character.body.bottom > this.drownDepth(character)) {
+        this.triggerDeath('water');
+        return true;
+      }
     }
     return false;
   }
@@ -1452,7 +1663,7 @@ export default class PlayScene extends Phaser.Scene {
     if (context) touch.setButtonLabel('action', context.label);
 
     touch.setButtonVisible('jump', !(isSkeleton && skeleton.collapsed));
-    touch.setButtonVisible('head', skeletonFree && this.head?.object.carrier !== this.living);
+    touch.setButtonVisible('head', this.headPower && skeletonFree && this.head?.object.carrier !== this.living);
 
     // fase com um personagem só: não tem com quem trocar nem quem esperar
     const hasPartner = this.characterManager.hasPartner();

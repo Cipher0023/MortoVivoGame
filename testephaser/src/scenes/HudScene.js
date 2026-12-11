@@ -48,15 +48,19 @@ export default class HudScene extends Phaser.Scene {
     // no touch, a dica de teclado ficaria embaixo do joystick/botões; com
     // um controle conectado, a dica mostra os botões dele
     if (!touch) {
-      const hint = this.add.text(16, GAME_HEIGHT - 44, KEYBOARD_HINT, {
+      // fase sem o poder da cabeça: some da dica também
+      const noHead = (text) => (play.headPower ? text : text.replace(/ \| (C|RB): cabeça/, ''));
+      const KEYBOARD_HINT_HERE = noHead(KEYBOARD_HINT);
+      const GAMEPAD_HINT_HERE = noHead(GAMEPAD_HINT);
+      const hint = this.add.text(16, GAME_HEIGHT - 44, KEYBOARD_HINT_HERE, {
         ...textStyle(17),
         backgroundColor: `${CSS.papel}dd`,
         padding: { x: 10, y: 4 },
       });
       const gamepad = this.input.gamepad;
-      if (gamepad?.total > 0) hint.setText(GAMEPAD_HINT);
-      gamepad?.on('connected', () => hint.setText(GAMEPAD_HINT));
-      gamepad?.on('disconnected', () => hint.setText(gamepad.total > 0 ? GAMEPAD_HINT : KEYBOARD_HINT));
+      if (gamepad?.total > 0) hint.setText(GAMEPAD_HINT_HERE);
+      gamepad?.on('connected', () => hint.setText(GAMEPAD_HINT_HERE));
+      gamepad?.on('disconnected', () => hint.setText(gamepad.total > 0 ? GAMEPAD_HINT_HERE : KEYBOARD_HINT_HERE));
     }
   }
 

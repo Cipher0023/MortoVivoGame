@@ -68,7 +68,13 @@ export function buildLevelData(
       ...(collision !== undefined && collision !== defaultCollision(key) ? { collision } : {}),
       ...(passThrough && isGroundKey(key) ? { passThrough: true } : {}),
     })),
-    entities: entitiesList.map(({ type, col, row, channel }) => (channel ? { type, col, row, channel } : { type, col, row })),
+    entities: entitiesList.map(({ type, col, row, channel, hint }) => ({
+      type,
+      col,
+      row,
+      ...(channel ? { channel } : {}),
+      ...(hint ? { hint } : {}),
+    })),
     assets: compactAssetSettings(assetSettings),
     ...(usedLayers.length ? { backgrounds: usedBackgrounds } : {}),
     ...(hasBackgroundAssets ? { backgroundAssets: compactBackgroundAssets } : {}),
@@ -127,7 +133,8 @@ export function isValidLevelData(data) {
       e &&
       Object.hasOwn(ENTITY_TYPES, e.type) &&
       inGrid(e.col, e.row, cols, rows) &&
-      (e.channel === undefined || CHANNELS.includes(e.channel))
+      (e.channel === undefined || CHANNELS.includes(e.channel)) &&
+      (e.hint === undefined || typeof e.hint === 'string')
   );
   const assetsOk = Object.entries(data.assets ?? {}).every(([key, settings]) => isValidAssetSettings(key, settings));
   const backgroundsOk =
