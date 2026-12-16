@@ -16,6 +16,7 @@ import Lever from '../interactables/Lever.js';
 import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
+import { exitProgress } from '../systems/coop.js';
 import Ladder from '../interactables/Ladder.js';
 import Sign from '../interactables/Sign.js';
 import CharacterManager from '../systems/CharacterManager.js';
@@ -171,6 +172,7 @@ export default class PlayScene extends Phaser.Scene {
     this.enemies = [];
     this.waters = [];
     this.exits = [];
+    this.exitMarker = null; // "1/2" sobre a saída (showExitWaiting)
     this.signs = [];
     this.spawns = {};
     // cor de conexão -> alvos daquela cor: [{ on, off }] (ver triggerChannel)
@@ -802,8 +804,8 @@ export default class PlayScene extends Phaser.Scene {
     this.physics.add.collider(this.balls, this.balls);
     this.physics.add.collider(this.balls, this.wallButtons, (ball, button) => button.hit());
 
-    // saída: qualquer personagem encerra a fase
-    this.physics.add.overlap(both, this.exits, () => this.onExitReached());
+    // saída: checada a cada quadro em updateExit (com os dois na fase, só
+    // termina quando os dois estão nela)
   }
 
   createHUD() {
@@ -858,6 +860,7 @@ export default class PlayScene extends Phaser.Scene {
     const touchActionHeld = touchMode === 'action' && touch.action;
     const actionHeld = k.action.isDown || pad.held(PAD.X) || touchActionHeld;
 
+    if (this.updateExit()) return;
     if (this.updateWater(delta)) return;
     this.updateSlopes();
 
@@ -1705,6 +1708,41 @@ export default class PlayScene extends Phaser.Scene {
     this.physics.pause();
     this.cameras.main.flash(200, 200, 0, 0);
     this.time.delayedCall(350, () => this.scene.restart());
+  }
+
+  // Quem está na fase (o ausente não conta) e quantos estão na saída. Com
+  // os dois, mostra "1/2" e o rosto de quem falta sobre a saída. Retorna
+  // true se a fase terminou.
+  updateExit() {
+    if (this.exits.length === 0) return false;
+    const present = [this.living, this.skeleton].filter((c) => c && !c.absent);
+    const atExit = present.map((c) => this.exits.some((exit) => this.physics.overlap(c, exit)));
+    const progress = exitProgress(atExit, present.length);
+    this.showExitWaiting(progress.total > 1 && progress.count > 0 && !progress.done ? present[atExit.indexOf(false)] : null);
+    if (!progress.done) return false;
+    this.onExitReached();
+    return true;
+  }
+
+  // Marcador "1/2" + rosto de quem falta, sobre a primeira saída. missing =
+  // personagem que falta, ou null pra esconder.
+  showExitWaiting(missing) {
+    if (!missing) {
+      this.exitMarker?.setVisible(false);
+      return;
+    }
+    if (!this.exitMarker) {
+      const exit = this.exits[0];
+      const text = this.add.text(0, 0, '1/2', { fontFamily: 'sans-serif', fontSize: '22px', fontStyle: 'bold', color: '#ffffff', stroke: '#000000', strokeThickness: 4 }).setOrigin(1, 0.5);
+      const face = this.add.image(6, 0, PORTRAIT.living).setOrigin(0, 0.5);
+      this.exitMarker = this.add.container(exit.x, exit.y - 70, [text, face]).setDepth(50);
+      this.exitMarkerFace = face;
+      this.tweens.add({ targets: this.exitMarker, y: exit.y - 78, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    const key = missing === this.living ? PORTRAIT.living : PORTRAIT.skeleton;
+    if (this.exitMarkerFace.texture.key !== key) this.exitMarkerFace.setTexture(key);
+    this.exitMarkerFace.setDisplaySize(30 * (this.exitMarkerFace.width / this.exitMarkerFace.height), 30);
+    this.exitMarker.setVisible(true);
   }
 
   onExitReached() {
