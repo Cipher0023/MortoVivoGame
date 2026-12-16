@@ -22,3 +22,8 @@ test('prioridade puxar', () => assert.equal(availableHelp({ boost: true, pull: t
 test('pezinho', () => assert.equal(availableHelp({ boost: true, pull: false, bonesBelow: false }), 'boost'));
 test('ossos', () => assert.equal(availableHelp({ boost: false, pull: false, bonesBelow: true }), 'bones'));
 test('nada', () => assert.equal(availableHelp({ boost: false, pull: false, bonesBelow: false }), null));
+
+import { shouldHintSwitch } from '../src/systems/coop.js';
+test('antes de 8 s não', () => assert.equal(shouldHintSwitch(7999, false), false));
+test('aos 8 s sim', () => assert.equal(shouldHintSwitch(8000, false), true));
+test('pisca uma vez', () => assert.equal(shouldHintSwitch(20000, true), false));

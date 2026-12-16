@@ -27,3 +27,10 @@ export function availableHelp({ boost, pull, bonesBelow }) {
   if (bonesBelow) return 'bones';
   return null;
 }
+
+// Dica de troca: depois de SWITCH_HINT_MS parado sem mexer, o botão TROCAR
+// pisca — uma vez só por parada (alreadyHinted zera quando a criança mexe).
+export const SWITCH_HINT_MS = 8000;
+export function shouldHintSwitch(idleMs, alreadyHinted) {
+  return !alreadyHinted && idleMs >= SWITCH_HINT_MS;
+}

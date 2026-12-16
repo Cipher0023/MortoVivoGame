@@ -16,7 +16,7 @@ import Lever from '../interactables/Lever.js';
 import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
-import { exitProgress, canBoost, availableHelp } from '../systems/coop.js';
+import { exitProgress, canBoost, availableHelp, shouldHintSwitch } from '../systems/coop.js';
 import HelpBubbles from '../ui/helpBubbles.js';
 import Ladder from '../interactables/Ladder.js';
 import Sign from '../interactables/Sign.js';
@@ -881,6 +881,7 @@ export default class PlayScene extends Phaser.Scene {
 
     this.updateLadderClimbing(active, aiming ? 0 : climbY, jumpButton);
     this.updateHelpBubble(active);
+    this.updateSwitchHint(delta, Boolean(moveX || climbY || jumpDown || attackHeld || touch.action));
 
     // troca de personagem
     // (os dois lados do || sempre rodam, pra consumir o aperto do touch)
@@ -1418,6 +1419,25 @@ export default class PlayScene extends Phaser.Scene {
     const maxLevels = PULL_UP.LEVEL_DIFF + PULL_UP.LEVEL_TOLERANCE;
     if (partner.inWater) return levels > 0 && levels <= maxLevels;
     return Math.abs(levels - PULL_UP.LEVEL_DIFF) <= PULL_UP.LEVEL_TOLERANCE;
+  }
+
+  // Fase cooperativa: parado ~8 s sem mexer, o TROCAR pisca (touch) e aparece
+  // "Q = TROCAR" no alto da tela (teclado/controle). Uma vez por parada.
+  updateSwitchHint(delta, anyInput) {
+    if (!this.coop || !this.characterManager.hasPartner()) return;
+    if (anyInput) {
+      this.idleMs = 0;
+      this.switchHinted = false;
+      return;
+    }
+    this.idleMs = (this.idleMs ?? 0) + delta;
+    if (!shouldHintSwitch(this.idleMs, this.switchHinted)) return;
+    this.switchHinted = true;
+    this.touchControls?.flashButton?.('switch');
+    const cam = this.cameras.main;
+    const text = this.add.text(cam.width / 2, 40, 'Q = TROCAR', { fontFamily: 'sans-serif', fontSize: '26px', fontStyle: 'bold', color: '#ffffff', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.tweens.add({ targets: text, alpha: 0.2, duration: 300, yoyo: true, repeat: 2, onComplete: () => text.destroy() });
   }
 
   // Mostra sobre o parceiro a ajuda que dá pra fazer agora (puxar, pezinho,
