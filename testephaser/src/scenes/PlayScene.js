@@ -101,6 +101,8 @@ export default class PlayScene extends Phaser.Scene {
     // tirar a cabeça só existe na fase que ensina (phases.js headPower:
     // true); no teste do editor (sem fase) fica liberado
     this.headPower = this.phase ? this.phase.headPower === true : true;
+    // fase cooperativa (phases.js coop: true): regras novas só nela
+    this.coop = this.phase?.coop === true;
     this.returnTo = data.returnTo ?? null;
   }
 
@@ -1716,8 +1718,9 @@ export default class PlayScene extends Phaser.Scene {
   updateExit() {
     if (this.exits.length === 0) return false;
     const present = [this.living, this.skeleton].filter((c) => c && !c.absent);
-    const atExit = present.map((c) => this.exits.some((exit) => this.physics.overlap(c, exit)));
-    const progress = exitProgress(atExit, present.length);
+    const atExit = present.map((c) => this.exits.some((exit) => touchesBody(c, exit)));
+    // fora da fase cooperativa: qualquer um na saída termina (como sempre foi)
+    const progress = this.coop ? exitProgress(atExit, present.length) : exitProgress([atExit.some(Boolean)], 1);
     this.showExitWaiting(progress.total > 1 && progress.count > 0 && !progress.done ? present[atExit.indexOf(false)] : null);
     if (!progress.done) return false;
     this.onExitReached();
@@ -1756,6 +1759,17 @@ export default class PlayScene extends Phaser.Scene {
     playSfx(this, 'win');
     this.hud.showLevelComplete();
   }
+}
+
+// Encostado (inclusive em pé em cima): o collider separa os corpos, então
+// physics.overlap fora do passo da física dá falso pra quem está sobre a
+// saída. Folga de 2px.
+function touchesBody(a, b) {
+  const A = a.body;
+  const B = b.body;
+  if (!A || !B) return false;
+  const pad = 2;
+  return A.left < B.right + pad && A.right > B.left - pad && A.top < B.bottom + pad && A.bottom > B.top - pad;
 }
 
 // No chão (piso fixo ou em cima de caixa, que é corpo dinâmico).
