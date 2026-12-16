@@ -108,6 +108,10 @@ export default class PlayScene extends Phaser.Scene {
   }
 
   create() {
+    // dica de troca e pose do pezinho: zera a cada (re)começo da fase
+    this.idleMs = 0;
+    this.switchHinted = false;
+    this.boostTween = null;
     this.isResetting = false;
     this.levelComplete = false;
     this.cellSize = this.levelData.tileSize;
@@ -809,8 +813,9 @@ export default class PlayScene extends Phaser.Scene {
     this.physics.add.collider(this.balls, this.balls);
     this.physics.add.collider(this.balls, this.wallButtons, (ball, button) => button.hit());
 
-    // saída: checada a cada quadro em updateExit (com os dois na fase, só
-    // termina quando os dois estão nela)
+    // saída: fora da fase cooperativa, qualquer personagem encerra (como
+    // sempre foi); na cooperativa, updateExit checa os dois a cada quadro
+    if (!this.coop) this.physics.add.overlap(both, this.exits, () => this.onExitReached());
   }
 
   createHUD() {
@@ -865,7 +870,7 @@ export default class PlayScene extends Phaser.Scene {
     const touchActionHeld = touchMode === 'action' && touch.action;
     const actionHeld = k.action.isDown || pad.held(PAD.X) || touchActionHeld;
 
-    if (this.updateExit()) return;
+    if (this.coop && this.updateExit()) return;
     if (this.updateWater(delta)) return;
     this.updateSlopes();
 
@@ -881,7 +886,7 @@ export default class PlayScene extends Phaser.Scene {
 
     this.updateLadderClimbing(active, aiming ? 0 : climbY, jumpButton);
     this.updateHelpBubble(active);
-    this.updateSwitchHint(delta, Boolean(moveX || climbY || jumpDown || attackHeld || touch.action));
+    this.updateSwitchHint(delta, Boolean(moveX || climbY || jumpDown || attackHeld || actionHeld || touch.action));
 
     // troca de personagem
     // (os dois lados do || sempre rodam, pra consumir o aperto do touch)
@@ -889,6 +894,7 @@ export default class PlayScene extends Phaser.Scene {
     if (this.consumeTouchPress('switch') || switchPressed || pad.pressed(PAD.Y)) {
       // (sem parceiro na fase, não troca)
       playSfx(this, this.characterManager.switchCharacter() ? 'switch' : 'nope');
+      this.idleMs = 0; // trocou: a dica de troca recomeça a contar
     }
 
     // parceiro: segue por padrão; F / botão ESPERAR manda esperar e libera
@@ -1802,7 +1808,7 @@ export default class PlayScene extends Phaser.Scene {
     const present = [this.living, this.skeleton].filter((c) => c && !c.absent);
     const atExit = present.map((c) => this.exits.some((exit) => touchesBody(c, exit)));
     // fora da fase cooperativa: qualquer um na saída termina (como sempre foi)
-    const progress = this.coop ? exitProgress(atExit, present.length) : exitProgress([atExit.some(Boolean)], 1);
+    const progress = exitProgress(atExit, present.length);
     this.showExitWaiting(progress.total > 1 && progress.count > 0 && !progress.done ? present[atExit.indexOf(false)] : null);
     if (!progress.done) return false;
     this.onExitReached();
