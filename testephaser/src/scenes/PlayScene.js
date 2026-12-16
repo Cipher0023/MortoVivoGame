@@ -16,7 +16,8 @@ import Lever from '../interactables/Lever.js';
 import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
-import { exitProgress, canBoost } from '../systems/coop.js';
+import { exitProgress, canBoost, availableHelp } from '../systems/coop.js';
+import HelpBubbles from '../ui/helpBubbles.js';
 import Ladder from '../interactables/Ladder.js';
 import Sign from '../interactables/Sign.js';
 import CharacterManager from '../systems/CharacterManager.js';
@@ -135,6 +136,8 @@ export default class PlayScene extends Phaser.Scene {
     this.createInput();
     this.createColliders();
     this.createHUD();
+    // balão de ajuda sobre o parceiro (só na fase cooperativa)
+    this.helpBubbles = this.coop ? new HelpBubbles(this) : null;
     // música da fase (config/phases.js); morrer e recomeçar não reinicia a
     // música. No teste do editor não há fase: fica sem música.
     playMusic(this, this.phase?.music);
@@ -877,6 +880,7 @@ export default class PlayScene extends Phaser.Scene {
     active.handleMovement({ x: aiming ? 0 : moveX, jump: aiming || pulled || boosted ? false : jumpDown });
 
     this.updateLadderClimbing(active, aiming ? 0 : climbY, jumpButton);
+    this.updateHelpBubble(active);
 
     // troca de personagem
     // (os dois lados do || sempre rodam, pra consumir o aperto do touch)
@@ -1414,6 +1418,25 @@ export default class PlayScene extends Phaser.Scene {
     const maxLevels = PULL_UP.LEVEL_DIFF + PULL_UP.LEVEL_TOLERANCE;
     if (partner.inWater) return levels > 0 && levels <= maxLevels;
     return Math.abs(levels - PULL_UP.LEVEL_DIFF) <= PULL_UP.LEVEL_TOLERANCE;
+  }
+
+  // Mostra sobre o parceiro a ajuda que dá pra fazer agora (puxar, pezinho,
+  // trampolim de ossos). Só na fase cooperativa.
+  updateHelpBubble(active) {
+    if (!this.helpBubbles) return;
+    const partner = this.partnerOf(active);
+    if (!this.characterManager.hasPartner() || active.beingPulled) {
+      this.helpBubbles.hide();
+      return;
+    }
+    const kind = availableHelp({
+      pull: this.canPull(active, partner) || this.canPull(partner, active),
+      boost: this.canBoostNow(active),
+      // trampolim: menino no controle, perto da menina em pé — dica de pular nela
+      bonesBelow: active === this.living && !this.skeleton.collapsed && isOnGround(this.skeleton) && Math.abs(active.x - this.skeleton.x) < PULL_UP.REACH_X,
+    });
+    if (kind) this.helpBubbles.show(partner, kind);
+    else this.helpBubbles.hide();
   }
 
   // Pose pro pezinho (systems/coop.js canBoost). Ocupado: na água,

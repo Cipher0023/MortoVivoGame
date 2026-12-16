@@ -16,3 +16,9 @@ test('alturas diferentes', () => assert.equal(canBoost(boy, { ...girl, bottom: 5
 test('menino no ar', () => assert.equal(canBoost({ ...boy, grounded: false }, girl, 64), false));
 test('menino ocupado (água/puxado)', () => assert.equal(canBoost({ ...boy, busy: true }, girl, 64), false));
 test('menina ocupada (desmontada)', () => assert.equal(canBoost(boy, { ...girl, busy: true }, 64), false));
+
+import { availableHelp } from '../src/systems/coop.js';
+test('prioridade puxar', () => assert.equal(availableHelp({ boost: true, pull: true, bonesBelow: false }), 'pull'));
+test('pezinho', () => assert.equal(availableHelp({ boost: true, pull: false, bonesBelow: false }), 'boost'));
+test('ossos', () => assert.equal(availableHelp({ boost: false, pull: false, bonesBelow: true }), 'bones'));
+test('nada', () => assert.equal(availableHelp({ boost: false, pull: false, bonesBelow: false }), null));

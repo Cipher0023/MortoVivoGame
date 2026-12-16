@@ -18,3 +18,12 @@ export function canBoost(boy, girl, cellSize, reachX = 56, levelTolerance = 0.33
   if (Math.abs(boy.x - girl.x) >= reachX) return false;
   return Math.abs(boy.bottom - girl.bottom) <= levelTolerance * cellSize;
 }
+
+// Qual balão de ajuda mostrar sobre o parceiro: puxar > pezinho > ossos
+// (trampolim: menino no controle perto da menina em pé — dica de pular nela).
+export function availableHelp({ boost, pull, bonesBelow }) {
+  if (pull) return 'pull';
+  if (boost) return 'boost';
+  if (bonesBelow) return 'bones';
+  return null;
+}
