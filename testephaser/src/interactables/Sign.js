@@ -95,6 +95,39 @@ export const SIGN_HINTS = {
     touch: [],
     icon: 'key',
   },
+  // --- fase cooperativa (fase 3) ---
+  switch: {
+    title: 'Troque de amigo!',
+    keyboard: ['k:Q'],
+    gamepad: ['p:Y'],
+    touch: ['t:TROCAR'],
+  },
+  boost: {
+    title: 'O menino dá pezinho!',
+    keyboard: ['encoste', '+', 'k:ESPAÇO'],
+    gamepad: ['encoste', '+', 'p:A'],
+    touch: ['encoste', '+', 't:PULAR'],
+  },
+  hold: {
+    title: 'Um segura, o outro passa',
+    keyboard: ['k:Q'],
+    gamepad: ['p:Y'],
+    touch: ['t:TROCAR'],
+  },
+  bones: {
+    title: 'Pule nos ossos!',
+    keyboard: ['segure', 'k:ESPAÇO'],
+    gamepad: ['segure', 'p:A'],
+    touch: ['segure', 't:PULAR'],
+    icon: 'stomp',
+  },
+  together: {
+    title: 'Os dois na saída!',
+    keyboard: [],
+    gamepad: [],
+    touch: [],
+    icon: 'exit',
+  },
   exit: {
     title: 'Chegada!',
     keyboard: [],

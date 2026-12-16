@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "qrcodes": "node scripts/generate-qrcodes.mjs",
     "simbolos": "node scripts/gerar-simbolos.mjs",
-    "banco": "node scripts/gerar-banco-instrumentos.mjs"
+    "banco": "node scripts/gerar-banco-instrumentos.mjs",
+    "test": "node --test tests/*.test.js"
   },
   "devDependencies": {
     "@vitejs/plugin-basic-ssl": "^1.2.0",

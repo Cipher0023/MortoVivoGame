@@ -143,6 +143,16 @@ export const WATER = {
 // dele estão exatamente 1 bloco abaixo (ex.: um no bloco 1, o outro no 2).
 // Acontece apertando a ação (quem está em cima) ou sozinho, quando o de
 // baixo pula ao lado do de cima — é também como o Vivo sai da água.
+// Pezinho (fase cooperativa): o menino parado dá impulso na menina que pula
+// encostada nele. ~4,7 blocos de altura (o pulo normal é ~2,6): muro de 4
+// blocos só passa com pezinho.
+export const BOOST = {
+  REACH_X: 56,
+  LEVEL_TOLERANCE: 0.33,
+  JUMP_VELOCITY: -740,
+  POSE_MS: 300,
+};
+
 export const PULL_UP = {
   // distância lateral (centro a centro): ~1,75 bloco — quem para na beira da
   // água fica a ~1,5 bloco de quem caiu na primeira coluna

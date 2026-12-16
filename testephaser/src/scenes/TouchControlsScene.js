@@ -279,6 +279,14 @@ export default class TouchControlsScene extends Phaser.Scene {
     this.applyVisible(button);
   }
 
+  // Pisca o botão 3 vezes (dica: ex. TROCAR na fase cooperativa).
+  flashButton(id) {
+    const button = this.find(id);
+    if (!button || !button.visible) return;
+    const targets = [button.graphics, button.text, button.image].filter(Boolean);
+    this.tweens.add({ targets, alpha: 0.25, duration: 220, yoyo: true, repeat: 2, onComplete: () => targets.forEach((t) => t.setAlpha(1)) });
+  }
+
   // Botão escondido: some da tela e não responde ao toque.
   setButtonVisible(id, visible) {
     const button = this.find(id);

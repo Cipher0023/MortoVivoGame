@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BACKGROUND_LAYERS, COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, SLOPE, BALL } from '../config/constants.js';
+import { BACKGROUND_LAYERS, COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, BOOST, SLOPE, BALL } from '../config/constants.js';
 import Living from '../entities/Living.js';
 import Skeleton from '../entities/Skeleton.js';
 import { createEnemy, isEnemyType } from '../entities/enemyTypes.js';
@@ -16,6 +16,8 @@ import Lever from '../interactables/Lever.js';
 import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
+import { exitProgress, canBoost, availableHelp, shouldHintSwitch } from '../systems/coop.js';
+import HelpBubbles from '../ui/helpBubbles.js';
 import Ladder from '../interactables/Ladder.js';
 import Sign from '../interactables/Sign.js';
 import CharacterManager from '../systems/CharacterManager.js';
@@ -100,10 +102,16 @@ export default class PlayScene extends Phaser.Scene {
     // tirar a cabeça só existe na fase que ensina (phases.js headPower:
     // true); no teste do editor (sem fase) fica liberado
     this.headPower = this.phase ? this.phase.headPower === true : true;
+    // fase cooperativa (phases.js coop: true): regras novas só nela
+    this.coop = this.phase?.coop === true;
     this.returnTo = data.returnTo ?? null;
   }
 
   create() {
+    // dica de troca e pose do pezinho: zera a cada (re)começo da fase
+    this.idleMs = 0;
+    this.switchHinted = false;
+    this.boostTween = null;
     this.isResetting = false;
     this.levelComplete = false;
     this.cellSize = this.levelData.tileSize;
@@ -132,6 +140,8 @@ export default class PlayScene extends Phaser.Scene {
     this.createInput();
     this.createColliders();
     this.createHUD();
+    // balão de ajuda sobre o parceiro (só na fase cooperativa)
+    this.helpBubbles = this.coop ? new HelpBubbles(this) : null;
     // música da fase (config/phases.js); morrer e recomeçar não reinicia a
     // música. No teste do editor não há fase: fica sem música.
     playMusic(this, this.phase?.music);
@@ -171,6 +181,7 @@ export default class PlayScene extends Phaser.Scene {
     this.enemies = [];
     this.waters = [];
     this.exits = [];
+    this.exitMarker = null; // "1/2" sobre a saída (showExitWaiting)
     this.signs = [];
     this.spawns = {};
     // cor de conexão -> alvos daquela cor: [{ on, off }] (ver triggerChannel)
@@ -802,8 +813,9 @@ export default class PlayScene extends Phaser.Scene {
     this.physics.add.collider(this.balls, this.balls);
     this.physics.add.collider(this.balls, this.wallButtons, (ball, button) => button.hit());
 
-    // saída: qualquer personagem encerra a fase
-    this.physics.add.overlap(both, this.exits, () => this.onExitReached());
+    // saída: fora da fase cooperativa, qualquer personagem encerra (como
+    // sempre foi); na cooperativa, updateExit checa os dois a cada quadro
+    if (!this.coop) this.physics.add.overlap(both, this.exits, () => this.onExitReached());
   }
 
   createHUD() {
@@ -858,6 +870,7 @@ export default class PlayScene extends Phaser.Scene {
     const touchActionHeld = touchMode === 'action' && touch.action;
     const actionHeld = k.action.isDown || pad.held(PAD.X) || touchActionHeld;
 
+    if (this.coop && this.updateExit()) return;
     if (this.updateWater(delta)) return;
     this.updateSlopes();
 
@@ -867,9 +880,13 @@ export default class PlayScene extends Phaser.Scene {
     const aiming = this.updateAim(active, attackHeld, attackPressed, moveX, time, touchAttack && touchActionPressed);
     // pular ao lado do parceiro 1 bloco acima: ele puxa (no lugar do pulo)
     const pulled = jumpPressed && !aiming && this.tryAutoPull(active);
-    active.handleMovement({ x: aiming ? 0 : moveX, jump: aiming || pulled ? false : jumpDown });
+    // fase cooperativa: a menina pulando encostada no menino ganha pezinho
+    const boosted = jumpPressed && !aiming && !pulled && this.tryBoost(active);
+    active.handleMovement({ x: aiming ? 0 : moveX, jump: aiming || pulled || boosted ? false : jumpDown });
 
     this.updateLadderClimbing(active, aiming ? 0 : climbY, jumpButton);
+    this.updateHelpBubble(active);
+    this.updateSwitchHint(delta, Boolean(moveX || climbY || jumpDown || attackHeld || actionHeld || touch.action));
 
     // troca de personagem
     // (os dois lados do || sempre rodam, pra consumir o aperto do touch)
@@ -877,6 +894,7 @@ export default class PlayScene extends Phaser.Scene {
     if (this.consumeTouchPress('switch') || switchPressed || pad.pressed(PAD.Y)) {
       // (sem parceiro na fase, não troca)
       playSfx(this, this.characterManager.switchCharacter() ? 'switch' : 'nope');
+      this.idleMs = 0; // trocou: a dica de troca recomeça a contar
     }
 
     // parceiro: segue por padrão; F / botão ESPERAR manda esperar e libera
@@ -1381,7 +1399,10 @@ export default class PlayScene extends Phaser.Scene {
     if (!(body.velocity.y > 0 && previousBottom <= skeleton.body.top + ATTACK.STOMP_TOLERANCE)) return;
 
     skeleton.collapse();
-    body.setVelocityY(ATTACK.STOMP_BOUNCE);
+    // fase cooperativa: segurando o pulo, ela vira trampolim (pulo inteiro a
+    // partir da cabeça dela, ~4 blocos) — como no pisão nos inimigos
+    const jumpHeld = this.coop && (this.keys.jump.isDown || this.keys.up.isDown || this.keys.upW.isDown || this.pad.held(PAD.A) || this.getTouchState().jump);
+    body.setVelocityY(jumpHeld ? PHYSICS.JUMP_VELOCITY : ATTACK.STOMP_BOUNCE);
     this.collapseTimer = this.time.delayedCall(SKELETON.COLLAPSE_MS, () => {
       this.collapseTimer = null;
       skeleton.reassemble();
@@ -1407,6 +1428,78 @@ export default class PlayScene extends Phaser.Scene {
     const maxLevels = PULL_UP.LEVEL_DIFF + PULL_UP.LEVEL_TOLERANCE;
     if (partner.inWater) return levels > 0 && levels <= maxLevels;
     return Math.abs(levels - PULL_UP.LEVEL_DIFF) <= PULL_UP.LEVEL_TOLERANCE;
+  }
+
+  // Fase cooperativa: parado ~8 s sem mexer, o TROCAR pisca (touch) e aparece
+  // "Q = TROCAR" no alto da tela (teclado/controle). Uma vez por parada.
+  updateSwitchHint(delta, anyInput) {
+    if (!this.coop || !this.characterManager.hasPartner()) return;
+    if (anyInput) {
+      this.idleMs = 0;
+      this.switchHinted = false;
+      return;
+    }
+    this.idleMs = (this.idleMs ?? 0) + delta;
+    if (!shouldHintSwitch(this.idleMs, this.switchHinted)) return;
+    this.switchHinted = true;
+    this.touchControls?.flashButton?.('switch');
+    const cam = this.cameras.main;
+    const text = this.add.text(cam.width / 2, 40, 'Q = TROCAR', { fontFamily: 'sans-serif', fontSize: '26px', fontStyle: 'bold', color: '#ffffff', stroke: '#000000', strokeThickness: 5 })
+      .setOrigin(0.5).setScrollFactor(0).setDepth(100);
+    this.tweens.add({ targets: text, alpha: 0.2, duration: 300, yoyo: true, repeat: 2, onComplete: () => text.destroy() });
+  }
+
+  // Mostra sobre o parceiro a ajuda que dá pra fazer agora (puxar, pezinho,
+  // trampolim de ossos). Só na fase cooperativa.
+  updateHelpBubble(active) {
+    if (!this.helpBubbles) return;
+    const partner = this.partnerOf(active);
+    if (!this.characterManager.hasPartner() || active.beingPulled) {
+      this.helpBubbles.hide();
+      return;
+    }
+    const kind = availableHelp({
+      pull: this.canPull(active, partner) || this.canPull(partner, active),
+      boost: this.canBoostNow(active),
+      // trampolim: menino no controle, perto da menina em pé — dica de pular nela
+      bonesBelow: active === this.living && !this.skeleton.collapsed && isOnGround(this.skeleton) && Math.abs(active.x - this.skeleton.x) < PULL_UP.REACH_X,
+    });
+    if (kind) this.helpBubbles.show(partner, kind);
+    else this.helpBubbles.hide();
+  }
+
+  // Pose pro pezinho (systems/coop.js canBoost). Ocupado: na água,
+  // desmontado, na escada, sendo puxado ou andando.
+  boostPose(character) {
+    const busy = Boolean(character.inWater || character.collapsed || character.climbing || character.beingPulled || character.absent) || (character === this.living && Math.abs(character.body.velocity.x) > 5);
+    return { x: character.x, bottom: character.body.bottom, grounded: isOnGround(character), busy };
+  }
+
+  canBoostNow(girl) {
+    if (!this.coop || girl !== this.skeleton || !this.characterManager.hasPartner()) return false;
+    return canBoost(this.boostPose(this.living), this.boostPose(this.skeleton), this.cellSize, BOOST.REACH_X, BOOST.LEVEL_TOLERANCE);
+  }
+
+  // A menina pulou encostada no menino parado: sobe bem mais alto e ele faz a
+  // pose de mãos pra cima (provisória: estica pra cima e volta). Retorna true
+  // se deu pezinho (no lugar do pulo normal).
+  tryBoost(active) {
+    if (!this.canBoostNow(active)) return false;
+    active.body.setVelocityY(BOOST.JUMP_VELOCITY);
+    playSfx(this, 'pullUp');
+    const boy = this.living;
+    if (!this.boostTween?.isPlaying()) {
+      const baseY = boy.scaleY;
+      this.boostTween = this.tweens.add({
+        targets: boy,
+        scaleY: baseY * 1.12,
+        duration: BOOST.POSE_MS / 2,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => boy.setScale(boy.scaleX, baseY),
+      });
+    }
+    return true;
   }
 
   // O personagem controlado pulou: se o parceiro está 1 bloco acima, ao
@@ -1707,6 +1800,42 @@ export default class PlayScene extends Phaser.Scene {
     this.time.delayedCall(350, () => this.scene.restart());
   }
 
+  // Quem está na fase (o ausente não conta) e quantos estão na saída. Com
+  // os dois, mostra "1/2" e o rosto de quem falta sobre a saída. Retorna
+  // true se a fase terminou.
+  updateExit() {
+    if (this.exits.length === 0) return false;
+    const present = [this.living, this.skeleton].filter((c) => c && !c.absent);
+    const atExit = present.map((c) => this.exits.some((exit) => touchesBody(c, exit)));
+    // fora da fase cooperativa: qualquer um na saída termina (como sempre foi)
+    const progress = exitProgress(atExit, present.length);
+    this.showExitWaiting(progress.total > 1 && progress.count > 0 && !progress.done ? present[atExit.indexOf(false)] : null);
+    if (!progress.done) return false;
+    this.onExitReached();
+    return true;
+  }
+
+  // Marcador "1/2" + rosto de quem falta, sobre a primeira saída. missing =
+  // personagem que falta, ou null pra esconder.
+  showExitWaiting(missing) {
+    if (!missing) {
+      this.exitMarker?.setVisible(false);
+      return;
+    }
+    if (!this.exitMarker) {
+      const exit = this.exits[0];
+      const text = this.add.text(0, 0, '1/2', { fontFamily: 'sans-serif', fontSize: '22px', fontStyle: 'bold', color: '#ffffff', stroke: '#000000', strokeThickness: 4 }).setOrigin(1, 0.5);
+      const face = this.add.image(6, 0, PORTRAIT.living).setOrigin(0, 0.5);
+      this.exitMarker = this.add.container(exit.x, exit.y - 70, [text, face]).setDepth(50);
+      this.exitMarkerFace = face;
+      this.tweens.add({ targets: this.exitMarker, y: exit.y - 78, duration: 500, yoyo: true, repeat: -1, ease: 'Sine.easeInOut' });
+    }
+    const key = missing === this.living ? PORTRAIT.living : PORTRAIT.skeleton;
+    if (this.exitMarkerFace.texture.key !== key) this.exitMarkerFace.setTexture(key);
+    this.exitMarkerFace.setDisplaySize(30 * (this.exitMarkerFace.width / this.exitMarkerFace.height), 30);
+    this.exitMarker.setVisible(true);
+  }
+
   onExitReached() {
     if (this.levelComplete) return;
     this.levelComplete = true;
@@ -1718,6 +1847,17 @@ export default class PlayScene extends Phaser.Scene {
     playSfx(this, 'win');
     this.hud.showLevelComplete();
   }
+}
+
+// Encostado (inclusive em pé em cima): o collider separa os corpos, então
+// physics.overlap fora do passo da física dá falso pra quem está sobre a
+// saída. Folga de 2px.
+function touchesBody(a, b) {
+  const A = a.body;
+  const B = b.body;
+  if (!A || !B) return false;
+  const pad = 2;
+  return A.left < B.right + pad && A.right > B.left - pad && A.top < B.bottom + pad && A.bottom > B.top - pad;
 }
 
 // No chão (piso fixo ou em cima de caixa, que é corpo dinâmico).

@@ -39,7 +39,9 @@ export const PHASES = [
     // da menina (azul-acinzentado, um toque de lilás) e vinheta
     look: 'menina',
   },
-  { number: 3, title: 'Fase 3', level: 'fase3', music: 'fase3', code: 'MORTOVIVO-FASE3-T8B5', symbols: ['casa', 'flor', 'sol'] },
+  // `coop: true`: fase cooperativa (só termina com os dois na saída, pezinho,
+  // balões de ajuda, dica de troca). Só a fase 3.
+  { number: 3, title: 'Fase 3', level: 'fase3', music: 'fase3', code: 'MORTOVIVO-FASE3-T8B5', symbols: ['casa', 'flor', 'sol'], coop: true },
   { number: 4, title: 'Fase 4', level: 'fase4', music: 'fase4', code: 'MORTOVIVO-FASE4-Q3W6', symbols: ['coracao', 'lua', 'casa'] },
   // Fase 5: o editor de fases (uso no computador; só no modo jogo)
   { number: 5, title: 'Editor de fases', sceneKey: 'LevelEditor', code: 'MORTOVIVO-FASE5-E2D8' },
