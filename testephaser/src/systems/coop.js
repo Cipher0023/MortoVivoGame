@@ -7,3 +7,14 @@ export function exitProgress(atExit, total) {
   const count = atExit.filter(Boolean).length;
   return { count, total, done: total > 0 && count >= total };
 }
+
+// Pezinho: o menino (boy) dá impulso na menina (girl) se os dois estão no
+// chão, no mesmo nível (folga de 1/3 de bloco) e encostados. Pose = { x,
+// bottom, grounded, busy } — busy: na água, desmontada, na escada, sendo
+// puxado. Constantes em config/constants.js (BOOST), repetidas aqui como
+// padrão pra o teste rodar sem o resto do jogo.
+export function canBoost(boy, girl, cellSize, reachX = 56, levelTolerance = 0.33) {
+  if (!boy.grounded || !girl.grounded || boy.busy || girl.busy) return false;
+  if (Math.abs(boy.x - girl.x) >= reachX) return false;
+  return Math.abs(boy.bottom - girl.bottom) <= levelTolerance * cellSize;
+}

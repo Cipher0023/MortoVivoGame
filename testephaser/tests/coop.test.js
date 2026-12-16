@@ -6,3 +6,13 @@ test('um personagem só: um na saída termina', () => assert.deepEqual(exitProgr
 test('dois: um na saída não termina', () => assert.equal(exitProgress([true, false], 2).done, false));
 test('dois: os dois terminam', () => assert.equal(exitProgress([true, true], 2).done, true));
 test('saída esvazia', () => assert.equal(exitProgress([false, false], 2).count, 0));
+
+import { canBoost } from '../src/systems/coop.js';
+const boy = { x: 100, bottom: 640, grounded: true, busy: false };
+const girl = { x: 130, bottom: 640, grounded: true, busy: false };
+test('lado a lado no chão: dá pezinho', () => assert.equal(canBoost(boy, girl, 64), true));
+test('longe', () => assert.equal(canBoost(boy, { ...girl, x: 300 }, 64), false));
+test('alturas diferentes', () => assert.equal(canBoost(boy, { ...girl, bottom: 576 }, 64), false));
+test('menino no ar', () => assert.equal(canBoost({ ...boy, grounded: false }, girl, 64), false));
+test('menino ocupado (água/puxado)', () => assert.equal(canBoost({ ...boy, busy: true }, girl, 64), false));
+test('menina ocupada (desmontada)', () => assert.equal(canBoost(boy, { ...girl, busy: true }, 64), false));

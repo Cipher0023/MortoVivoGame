@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { BACKGROUND_LAYERS, COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, SLOPE, BALL } from '../config/constants.js';
+import { BACKGROUND_LAYERS, COLORS, PHYSICS, CAMERA, ATTACK, SKELETON, WATER, PULL_UP, BOOST, SLOPE, BALL } from '../config/constants.js';
 import Living from '../entities/Living.js';
 import Skeleton from '../entities/Skeleton.js';
 import { createEnemy, isEnemyType } from '../entities/enemyTypes.js';
@@ -16,7 +16,7 @@ import Lever from '../interactables/Lever.js';
 import KeyItem from '../interactables/KeyItem.js';
 import LockedDoor from '../interactables/LockedDoor.js';
 import ExitButton from '../interactables/ExitButton.js';
-import { exitProgress } from '../systems/coop.js';
+import { exitProgress, canBoost } from '../systems/coop.js';
 import Ladder from '../interactables/Ladder.js';
 import Sign from '../interactables/Sign.js';
 import CharacterManager from '../systems/CharacterManager.js';
@@ -872,7 +872,9 @@ export default class PlayScene extends Phaser.Scene {
     const aiming = this.updateAim(active, attackHeld, attackPressed, moveX, time, touchAttack && touchActionPressed);
     // pular ao lado do parceiro 1 bloco acima: ele puxa (no lugar do pulo)
     const pulled = jumpPressed && !aiming && this.tryAutoPull(active);
-    active.handleMovement({ x: aiming ? 0 : moveX, jump: aiming || pulled ? false : jumpDown });
+    // fase cooperativa: a menina pulando encostada no menino ganha pezinho
+    const boosted = jumpPressed && !aiming && !pulled && this.tryBoost(active);
+    active.handleMovement({ x: aiming ? 0 : moveX, jump: aiming || pulled || boosted ? false : jumpDown });
 
     this.updateLadderClimbing(active, aiming ? 0 : climbY, jumpButton);
 
@@ -1412,6 +1414,40 @@ export default class PlayScene extends Phaser.Scene {
     const maxLevels = PULL_UP.LEVEL_DIFF + PULL_UP.LEVEL_TOLERANCE;
     if (partner.inWater) return levels > 0 && levels <= maxLevels;
     return Math.abs(levels - PULL_UP.LEVEL_DIFF) <= PULL_UP.LEVEL_TOLERANCE;
+  }
+
+  // Pose pro pezinho (systems/coop.js canBoost). Ocupado: na água,
+  // desmontado, na escada, sendo puxado ou andando.
+  boostPose(character) {
+    const busy = Boolean(character.inWater || character.collapsed || character.climbing || character.beingPulled || character.absent) || (character === this.living && Math.abs(character.body.velocity.x) > 5);
+    return { x: character.x, bottom: character.body.bottom, grounded: isOnGround(character), busy };
+  }
+
+  canBoostNow(girl) {
+    if (!this.coop || girl !== this.skeleton || !this.characterManager.hasPartner()) return false;
+    return canBoost(this.boostPose(this.living), this.boostPose(this.skeleton), this.cellSize, BOOST.REACH_X, BOOST.LEVEL_TOLERANCE);
+  }
+
+  // A menina pulou encostada no menino parado: sobe bem mais alto e ele faz a
+  // pose de mãos pra cima (provisória: estica pra cima e volta). Retorna true
+  // se deu pezinho (no lugar do pulo normal).
+  tryBoost(active) {
+    if (!this.canBoostNow(active)) return false;
+    active.body.setVelocityY(BOOST.JUMP_VELOCITY);
+    playSfx(this, 'pullUp');
+    const boy = this.living;
+    if (!this.boostTween?.isPlaying()) {
+      const baseY = boy.scaleY;
+      this.boostTween = this.tweens.add({
+        targets: boy,
+        scaleY: baseY * 1.12,
+        duration: BOOST.POSE_MS / 2,
+        yoyo: true,
+        ease: 'Quad.easeOut',
+        onComplete: () => boy.setScale(boy.scaleX, baseY),
+      });
+    }
+    return true;
   }
 
   // O personagem controlado pulou: se o parceiro está 1 bloco acima, ao
