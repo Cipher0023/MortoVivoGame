@@ -1393,7 +1393,10 @@ export default class PlayScene extends Phaser.Scene {
     if (!(body.velocity.y > 0 && previousBottom <= skeleton.body.top + ATTACK.STOMP_TOLERANCE)) return;
 
     skeleton.collapse();
-    body.setVelocityY(ATTACK.STOMP_BOUNCE);
+    // fase cooperativa: segurando o pulo, ela vira trampolim (pulo inteiro a
+    // partir da cabeça dela, ~4 blocos) — como no pisão nos inimigos
+    const jumpHeld = this.coop && (this.keys.jump.isDown || this.keys.up.isDown || this.keys.upW.isDown || this.pad.held(PAD.A) || this.getTouchState().jump);
+    body.setVelocityY(jumpHeld ? PHYSICS.JUMP_VELOCITY : ATTACK.STOMP_BOUNCE);
     this.collapseTimer = this.time.delayedCall(SKELETON.COLLAPSE_MS, () => {
       this.collapseTimer = null;
       skeleton.reassemble();
