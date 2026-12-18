@@ -251,3 +251,36 @@
   padding: 8px 24px;
   font-size: clamp(16px, 3.6vmin, 22px);
 }
+
+/* ---- arte da ilustradora (17/12) ---- */
+.sym-overlay .ar-round { background: transparent !important; border: none !important; box-shadow: none !important; }
+.sym-overlay .ar-round img { width: 100%; height: 100%; }
+.sym-slot, .sym-slot.is-filled {
+  border: none; border-radius: 0;
+  background: url("/assets/ui/encaixe.svg") center / contain no-repeat;
+}
+.sym-slot img { width: 62%; height: 62%; }
+.sym-overlay.is-right .sym-slot.is-filled { box-shadow: none; filter: drop-shadow(0 0 6px #3f6b55); }
+.sym-overlay .sym-key {
+  aspect-ratio: 0.72; padding: 0; border: none; background: transparent; box-shadow: none;
+}
+.sym-overlay .sym-key .sym-card { width: 100%; flex: 1; min-height: 0; object-fit: contain; }
+.sym-overlay .sym-key:active .sym-card { transform: scale(0.94); }
+.sym-actions .sym-erase { padding: 0; border: none; background: transparent; box-shadow: none; width: clamp(90px, 22vmin, 160px); }
+.sym-actions .sym-erase img { width: 100%; display: block; }
+.sym-overlay .sym-key span { display: none; }
+.sym-slot img { width: 78%; height: 78%; }
+.sym-actions .sym-erase { width: clamp(120px, 28vmin, 200px); }
+/* tela do código no modelo da ilustradora: cenário ao fundo e barra escura */
+.sym-overlay {
+  background:
+    url("/assets/cenario/bg1-menino1.png") center / cover no-repeat,
+    #f6e7b5;
+}
+.sym-overlay .sym-title {
+  border: none;
+  border-radius: 0;
+  background: url("/assets/ui/barra_vazia.svg") center / 100% 100% no-repeat;
+  color: #fbe7be;
+  padding: 12px 28px;
+}

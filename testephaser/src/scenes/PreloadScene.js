@@ -45,6 +45,11 @@ export default class PreloadScene extends Phaser.Scene {
   }
 
   preload() {
+    this.load.image('logo', `${import.meta.env.BASE_URL}assets/ui/logo.png`);
+    this.load.image('botao-comecar', `${import.meta.env.BASE_URL}assets/ui/botao_comecar.png`);
+    this.load.svg('som-ligado', `${import.meta.env.BASE_URL}assets/ui/som_ligado.svg`, { width: 184, height: 184 });
+    this.load.svg('som-desligado', `${import.meta.env.BASE_URL}assets/ui/som_desligado.svg`, { width: 184, height: 184 });
+    this.load.image('painel-titulo', `${import.meta.env.BASE_URL}assets/ui/painel_titulo.png`);
     for (const tile of TILE_MANIFEST) {
       this.load.image(tile.key, TILES_PATH + tile.file);
     }

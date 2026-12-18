@@ -1,5 +1,5 @@
 import { findPhaseBySymbols } from '../config/phases.js';
-import { SYMBOLS, SYMBOL_IDS, symbolSvg } from '../config/symbols.js';
+import { SYMBOLS, SYMBOL_IDS } from '../config/symbols.js';
 import { speak, canSpeak } from '../ui/speech.js';
 import './ar.css';
 
@@ -11,8 +11,8 @@ import './ar.css';
 const SAY_HOW = 'Procure os três desenhos no canto da página. Toque nos mesmos desenhos, na mesma ordem.';
 const CODE_LENGTH = 3;
 
-const LISTEN_ICON =
-  '<svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true"><path fill="currentColor" d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z"/></svg>';
+const UI = `${import.meta.env.BASE_URL}assets/ui/`;
+const img = (file, cls = '') => `<img src="${UI}${file}.svg" alt="" class="${cls}" draggable="false">`;
 
 export default class SymbolCodeOverlay {
   // onPhase(fase): os desenhos batem com uma página.
@@ -34,9 +34,9 @@ export default class SymbolCodeOverlay {
     this.root.setAttribute('aria-label', 'Código de desenhos');
     this.root.innerHTML = `
       <div class="ar-top">
-        <button type="button" class="ar-round" data-action="back" aria-label="Voltar para a câmera">✕</button>
+        <button type="button" class="ar-round" data-action="back" aria-label="Voltar para a câmera">${img('fechar')}</button>
         <p class="ar-status sym-title" role="status" aria-live="polite">Toque nos 3 desenhos do canto da página</p>
-        <button type="button" class="ar-round" data-action="listen" aria-label="Ouvir de novo">${LISTEN_ICON}</button>
+        <button type="button" class="ar-round" data-action="listen" aria-label="Ouvir de novo">${img('som_ligado')}</button>
       </div>
       <div class="sym-slots" aria-label="Desenhos escolhidos">
         ${'<span class="sym-slot"></span>'.repeat(CODE_LENGTH)}
@@ -45,11 +45,11 @@ export default class SymbolCodeOverlay {
         ${SYMBOL_IDS.map(
           (id) =>
             `<button type="button" class="sym-key" data-symbol="${id}" aria-label="${SYMBOLS[id].name}">` +
-            `${symbolSvg(id)}<span>${SYMBOLS[id].name}</span></button>`
+            `${img('carta_' + id, 'sym-card')}<span>${SYMBOLS[id].name}</span></button>`
         ).join('')}
       </div>
       <div class="sym-actions">
-        <button type="button" data-action="erase">⌫ Apagar</button>
+        <button type="button" class="sym-erase" data-action="erase" aria-label="Apagar">${img('apagar')}</button>
       </div>
     `;
     this.slots = [...this.root.querySelectorAll('.sym-slot')];
@@ -115,7 +115,7 @@ export default class SymbolCodeOverlay {
   render() {
     this.slots.forEach((slot, i) => {
       const id = this.picked[i];
-      slot.innerHTML = id ? symbolSvg(id) : '';
+      slot.innerHTML = id ? img('icone_' + id) : '';
       slot.classList.toggle('is-filled', Boolean(id));
     });
   }

@@ -49,6 +49,12 @@ export function textStyle(fontSize, color = CSS.espresso, extra = {}) {
 
 // "Morto" em roxo e "Vivo" em marrom, como no topo da página.
 export function addLogo(scene, x, y, fontSize) {
+  // arte da ilustradora (17/12); o texto fica só de reserva
+  if (scene.textures.exists('logo')) {
+    const logo = scene.add.image(x, y, 'logo').setOrigin(0.5);
+    logo.setScale((fontSize * 1.2) / logo.height);
+    return [logo];
+  }
   const morto = scene.add.text(0, 0, 'MORTO', titleStyle(fontSize, CSS.morto)).setOrigin(0, 0.5);
   const vivo = scene.add.text(0, 0, 'VIVO', titleStyle(fontSize, CSS.vivo)).setOrigin(0, 0.5);
   const gap = fontSize * 0.25;

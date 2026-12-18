@@ -1,11 +1,13 @@
 import Phaser from 'phaser';
-import { GAME_WIDTH } from '../config/constants.js';
+import { GAME_WIDTH, GAME_HEIGHT } from '../config/constants.js';
 import { createButton } from '../ui/Button.js';
 import { addSoundButton } from '../ui/soundButton.js';
-import { playSfx } from '../audio/sfx.js';
+import { playSfx, isMuted, toggleMute } from '../audio/sfx.js';
 import { onPadMenu } from '../input/gamepad.js';
 import { setLandscapeRequired } from '../ui/orientation.js';
 import { createMenuScenery } from './MainMenuScene.js';
+import { createBoyWalkAnimation, BOY_DRAWING_HEIGHT } from '../entities/Living.js';
+import { createSkeletonWalkAnimation } from '../entities/Skeleton.js';
 import { addLogo, textStyle, CSS } from '../ui/theme.js';
 
 // Primeira tela do modo livro (ver config/mode.js): é o que abre o QR code
@@ -29,23 +31,11 @@ export default class BookStartScene extends Phaser.Scene {
     this.starting = false;
     setLandscapeRequired(true);
     this.setupRotateButton();
-    createMenuScenery(this);
-
-    this.add
-      .text(GAME_WIDTH / 2, 100, 'LIVRO INFANTIL + REALIDADE AUMENTADA', textStyle(30, CSS.folha, { letterSpacing: 6 }))
-      .setOrigin(0.5);
-    addLogo(this, GAME_WIDTH / 2, 215, 160);
-    this.add
-      .text(GAME_WIDTH / 2, 345, 'Abra o livro e toque em Começar', textStyle(46))
-      .setOrigin(0.5);
-
-    createButton(this, GAME_WIDTH / 2, 540, '▶ COMEÇAR', () => this.start(), {
-      width: 640,
-      height: 170,
-      fontSize: 76,
-    });
-
-    addSoundButton(this, GAME_WIDTH - 24, 24, 34);
+    if (this.textures.exists('painel-titulo') && this.textures.exists('botao-comecar')) {
+      this.buildIllustratedScreen();
+    } else {
+      this.buildFallbackScreen();
+    }
 
     this.input.keyboard.once('keydown-ENTER', () => {
       playSfx(this, 'confirm');
@@ -57,6 +47,93 @@ export default class BookStartScene extends Phaser.Scene {
         this.start();
       },
     });
+  }
+
+  // Tela da ilustradora (17/12): cenário da fase ao fundo, painel de título,
+  // botão COMEÇAR e os dois botões de som (ligado / desligado).
+  buildIllustratedScreen() {
+    for (const key of ['scenery-bg1', 'scenery-bg2']) {
+      if (!this.textures.exists(key)) continue;
+      const bg = this.add.image(GAME_WIDTH / 2, GAME_HEIGHT / 2, key);
+      bg.setScale(Math.max(GAME_WIDTH / bg.width, GAME_HEIGHT / bg.height));
+    }
+
+    this.addWalkers();
+
+    const panel = this.add.image(GAME_WIDTH / 2, 450, 'painel-titulo');
+    panel.setScale(780 / panel.height);
+
+    const button = this.add.image(GAME_WIDTH / 2, 955, 'botao-comecar');
+    const base = 185 / button.height;
+    button.setScale(base).setInteractive({ useHandCursor: true });
+    button.on('pointerdown', () => button.setScale(base * 0.94));
+    button.on('pointerout', () => button.setScale(base));
+    button.on('pointerup', () => {
+      button.setScale(base);
+      playSfx(this, 'confirm');
+      this.start();
+    });
+
+    const size = 92;
+    const on = this.add.image(GAME_WIDTH - 40 - size * 1.5 - 12, 40 + size / 2, 'som-ligado');
+    const off = this.add.image(GAME_WIDTH - 40 - size / 2, 40 + size / 2, 'som-desligado');
+    const refresh = () => {
+      on.setAlpha(isMuted() ? 0.55 : 1);
+      off.setAlpha(isMuted() ? 1 : 0.55);
+    };
+    for (const [icon, wantMuted] of [[on, false], [off, true]]) {
+      icon.setDisplaySize(size, size).setInteractive({ useHandCursor: true });
+      icon.on('pointerup', () => {
+        if (isMuted() !== wantMuted) toggleMute(this);
+        refresh();
+      });
+    }
+    refresh();
+  }
+
+  // Menino e menina atravessando o chão do cenário, atrás do painel, em loop.
+  addWalkers() {
+    const groundY = GAME_HEIGHT - 40;
+    const walkers = [];
+    createBoyWalkAnimation(this);
+    const boy = this.add.sprite(0, groundY, 'boy-walk-01').setOrigin(0.5, 1);
+    boy.setScale(200 / BOY_DRAWING_HEIGHT);
+    if (this.anims.exists('boy-walk')) boy.play('boy-walk');
+    walkers.push(boy);
+    createSkeletonWalkAnimation(this);
+    const girl = this.add.sprite(0, groundY, 'skeleton-walk-1').setOrigin(0.5, 1);
+    girl.setScale(220 / girl.height);
+    if (this.anims.exists('skeleton-walk')) girl.play('skeleton-walk');
+    walkers.push(girl);
+
+    // um atrás do outro, da esquerda pra direita, e recomeça
+    const span = GAME_WIDTH + 400;
+    walkers.forEach((sprite, i) => {
+      sprite.x = -200 - i * 260;
+      this.tweens.add({
+        targets: sprite,
+        x: sprite.x + span + 260,
+        duration: 16000,
+        repeat: -1,
+      });
+    });
+  }
+
+  buildFallbackScreen() {
+    createMenuScenery(this);
+    this.add
+      .text(GAME_WIDTH / 2, 100, 'LIVRO INFANTIL + REALIDADE AUMENTADA', textStyle(30, CSS.folha, { letterSpacing: 6 }))
+      .setOrigin(0.5);
+    addLogo(this, GAME_WIDTH / 2, 215, 160);
+    this.add
+      .text(GAME_WIDTH / 2, 345, 'Abra o livro e toque em Começar', textStyle(46))
+      .setOrigin(0.5);
+    createButton(this, GAME_WIDTH / 2, 540, '▶ COMEÇAR', () => this.start(), {
+      width: 640,
+      height: 170,
+      fontSize: 76,
+    });
+    addSoundButton(this, GAME_WIDTH - 24, 24, 34);
   }
 
   // Botão Começar dentro do aviso de girar, só onde dá para travar a tela.
