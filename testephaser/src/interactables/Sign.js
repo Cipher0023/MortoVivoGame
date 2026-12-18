@@ -202,6 +202,29 @@ export default class Sign extends Phaser.GameObjects.Container {
     // não cabe: encolhe a linha
     this.row.setScale(total > room ? room / total : 1);
     this.row.setX((left + right) / 2);
+    this.bake();
+  }
+
+  // Desenha a placa uma vez numa imagem e esconde os desenhos vetoriais: o
+  // Phaser redesenha Graphics a cada quadro, e várias placas na tela pesavam
+  // vários ms por quadro (fase 1 lenta no celular).
+  bake() {
+    if (this.baked) {
+      this.baked.destroy();
+      this.baked = null;
+    }
+    const parts = this.list.slice();
+    parts.forEach((part) => part.setVisible(true));
+    const w = BOARD_W + 60;
+    const h = POST_H + BOARD_H + 30;
+    const offX = w / 2;
+    const offY = -TOP + 14;
+    const rt = this.scene.add.renderTexture(0, 0, w, h).setOrigin(offX / w, offY / h);
+    this.remove(rt);
+    for (const part of parts) rt.draw(part, part.x + offX, part.y + offY);
+    parts.forEach((part) => part.setVisible(false));
+    this.add(rt);
+    this.baked = rt;
   }
 }
 

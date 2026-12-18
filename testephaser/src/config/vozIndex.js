@@ -1,0 +1,2 @@
+// Gerado por scripts/frases-voz.mjs --index: frases com gravação em public/assets/voz/.
+export const RECORDED = new Set(["ayflzs","5l3il0","1d5ucpv","u1pynk","1l6hlz1","6a75r5","8wkmk3","1jhx1il","jwh4ft","lfgdde","j2r96p","1hayf7l","up65lh","1498oyx","zgnsg4","h8c2g5","8otycd","fswhxy","3es25m","1s5qqla","11a2tpf","15uizm3","rcfdih","k5hbur","b6c92w","mftbm4","m6ipt5","1re81c0","7nkreo","1jzmisd","1cw7qgd","38k6up","1yw6dvb","daq27h","1ecyf3e","zeqwfy","1dkko9m","o0l75u","41j1i6","1datgnb","bo0oev"]);
