@@ -13,9 +13,11 @@ import ArScanScene from './scenes/ArScanScene.js';
 import { GAME_WIDTH, GAME_HEIGHT, PHYSICS } from './config/constants.js';
 import { initOrientation } from './ui/orientation.js';
 import { initMode } from './config/mode.js';
+import { initTestBanner } from './ui/testBanner.js';
 
 // modo livro (padrão) ou modo jogo (?modo=jogo): ver config/mode.js
 initMode();
+initTestBanner();
 
 // Versão nova publicada com a página aberta: o deploy apaga os arquivos da
 // versão anterior, e a câmera de AR (baixada só na hora) pedia um arquivo que
