@@ -50,6 +50,8 @@ export function isCompleted(number) {
 
 // A fase pode ser jogada? A 1 sempre; as outras, com a anterior concluída.
 export function isUnlocked(phase) {
+  // versão de testes (VITE_EM_TESTES=1): todas as fases abertas, por enquanto
+  if (import.meta.env?.VITE_EM_TESTES === '1') return true;
   if (isGameMode() || phase.number <= 1) return true;
   return isCompleted(phase.number - 1);
 }

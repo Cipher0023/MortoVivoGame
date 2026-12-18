@@ -2,7 +2,7 @@ import { PHASES } from '../config/phases.js';
 import { SYMBOLS } from '../config/symbols.js';
 
 // Só no build de testes (VITE_EM_TESTES=1): faixa "EM TESTES" fixa no canto
-// e um aviso com a senha da fase 1, para quem chega pelo site sem o livro.
+// e um aviso com as senhas das fases, para quem chega pelo site sem o livro.
 // Não aparece no build normal, para não parecer lançamento.
 
 const UI = `${import.meta.env.BASE_URL}assets/ui/`;
@@ -31,9 +31,11 @@ export function initTestBanner() {
     }
     .mv-test-card h2 { margin: 0 0 6px; font-size: 26px; }
     .mv-test-card p { margin: 6px 0; font-size: 17px; line-height: 1.3; }
-    .mv-test-icons { display: flex; justify-content: center; gap: 12px; margin: 10px 0; }
+    .mv-test-row { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 6px 0; }
+    .mv-test-row b { font-size: 18px; min-width: 64px; text-align: right; }
+    .mv-test-icons { display: flex; justify-content: center; gap: 10px; margin: 0; }
     .mv-test-icons figure { margin: 0; font-size: 14px; font-weight: 700; }
-    .mv-test-icons img { width: 64px; height: 64px; display: block; }
+    .mv-test-icons img { width: 46px; height: 46px; display: block; margin: 0 auto; }
     .mv-test-code { font: 700 18px monospace; background: #fff; padding: 4px 10px; border-radius: 8px; }
     .mv-test-actions { display: flex; gap: 10px; justify-content: center; margin-top: 14px; flex-wrap: wrap; }
     .mv-test-actions a, .mv-test-actions button {
@@ -51,11 +53,14 @@ export function initTestBanner() {
   ribbon.setAttribute('aria-label', 'Versão em testes');
   document.body.appendChild(ribbon);
 
-  const phase = PHASES[0];
-  const icons = phase.symbols
+  // fases que já têm mapa (as outras ainda estão em construção)
+  const playable = PHASES.filter((p) => p.symbols && p.level && ['fase1', 'fase2', 'fase3'].includes(p.level));
+  const rows = playable
     .map(
-      (id) =>
-        `<figure><img src="${UI}icone_${id}.svg" alt="">${SYMBOLS[id].name}</figure>`
+      (p) =>
+        `<div class="mv-test-row"><b>${p.title}</b><div class="mv-test-icons">` +
+        p.symbols.map((id) => `<figure><img src="${UI}icone_${id}.svg" alt="">${SYMBOLS[id].name}</figure>`).join('') +
+        '</div></div>'
     )
     .join('');
   const pop = document.createElement('div');
@@ -65,9 +70,9 @@ export function initTestBanner() {
   pop.innerHTML = `
     <div class="mv-test-card">
       <h2>Versão em testes</h2>
-      <p>O jogo ainda não foi lançado. Para testar sem o livro, use a senha da fase 1:</p>
-      <div class="mv-test-icons">${icons}</div>
-      <p>Toque em <b>Começar</b>, depois em <b>Não consegue?</b>, e toque nesses três, nessa ordem.</p>
+      <p>O jogo ainda não foi lançado. Para testar sem o livro, use as senhas das fases:</p>
+      ${rows}
+      <p>Toque em <b>Começar</b>, depois em <b>Não consegue?</b>, e toque nos três desenhos da fase, nessa ordem. Por enquanto todas as fases estão abertas.</p>
       <div class="mv-test-actions">
         <button type="button" class="mv-test-ok">Entendi</button>
       </div>
